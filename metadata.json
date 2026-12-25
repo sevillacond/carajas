@@ -1,0 +1,6 @@
+{
+  "name": "Conecta Carajás",
+  "description": "Plataforma comunitária da Serra dos Carajás para mobilidade, transfer aeroporto, gastronomia, prestadores de serviços, agendamentos e convivência.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

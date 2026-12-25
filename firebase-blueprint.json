@@ -1,0 +1,314 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Perfil privado do usuário com vínculos comunitários, papéis RBAC e preferências de notificação.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "communityId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "email": { "type": "string", "format": "email", "maxLength": 180 },
+        "phone": { "type": "string", "maxLength": 30 },
+        "photoURL": { "type": "string", "maxLength": 500 },
+        "communityLink": { "type": "string", "enum": ["morador", "trabalhador", "visitante", "comerciante", "prestador"] },
+        "roles": { "type": "array" },
+        "status": { "type": "string", "enum": ["ativo", "pendente", "bloqueado"] },
+        "acceptedTerms": { "type": "boolean" },
+        "twoFactorEnabled": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "communityId", "displayName", "email", "communityLink", "roles", "status", "acceptedTerms"]
+    },
+    "Dependent": {
+      "title": "Dependent",
+      "description": "Dependente autorizado para reservas de transporte (RF-01 / RN014).",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "relationship": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "documentLast4": { "type": "string", "maxLength": 8 },
+        "authorizedForTransport": { "type": "boolean" }
+      },
+      "required": ["ownerId", "name", "relationship", "authorizedForTransport"]
+    },
+    "Trip": {
+      "title": "Trip",
+      "description": "Viagem programada de van, ônibus ou transfer aeroporto.",
+      "type": "object",
+      "properties": {
+        "communityId": { "type": "string", "maxLength": 64 },
+        "routeId": { "type": "string", "maxLength": 64 },
+        "routeName": { "type": "string", "maxLength": 160 },
+        "type": { "type": "string", "enum": ["van", "onibus", "aeroporto"] },
+        "origin": { "type": "string", "maxLength": 120 },
+        "destination": { "type": "string", "maxLength": 120 },
+        "departureIso": { "type": "string", "maxLength": 40 },
+        "arrivalIso": { "type": "string", "maxLength": 40 },
+        "capacity": { "type": "number" },
+        "reservedSeats": { "type": "number" },
+        "waitlistCount": { "type": "number" },
+        "fareBrl": { "type": "number" },
+        "vehicleLabel": { "type": "string", "maxLength": 100 },
+        "driverName": { "type": "string", "maxLength": 100 },
+        "accessible": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["programada", "atrasada", "embarcando", "concluida", "cancelada", "bloqueada"] },
+        "sourceLabel": { "type": "string", "maxLength": 120 },
+        "updatedAtIso": { "type": "string", "maxLength": 40 },
+        "isDemo": { "type": "boolean" }
+      },
+      "required": ["communityId", "routeName", "type", "origin", "destination", "departureIso", "capacity", "reservedSeats", "status"]
+    },
+    "Booking": {
+      "title": "Booking",
+      "description": "Reserva unificada do Motor Centralizado de Agendamentos (RN001-RN018).",
+      "type": "object",
+      "properties": {
+        "communityId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userName": { "type": "string", "maxLength": 120 },
+        "kind": { "type": "string", "enum": ["transporte", "aeroporto", "restaurante", "servico", "evento"] },
+        "resourceId": { "type": "string", "maxLength": 128 },
+        "resourceTitle": { "type": "string", "maxLength": 180 },
+        "dateTimeIso": { "type": "string", "maxLength": 40 },
+        "quantity": { "type": "number" },
+        "passengers": { "type": "array" },
+        "status": { "type": "string", "enum": ["solicitada", "provisoria", "confirmada", "lista_de_espera", "cancelada", "expirada", "embarcada", "concluida", "nao_compareceu"] },
+        "qrCodeValue": { "type": "string", "maxLength": 128 },
+        "idempotencyKey": { "type": "string", "maxLength": 128 },
+        "notes": { "type": "string", "maxLength": 500 },
+        "createdAtIso": { "type": "string", "maxLength": 40 },
+        "updatedAtIso": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["communityId", "userId", "userName", "kind", "resourceId", "resourceTitle", "dateTimeIso", "quantity", "status", "qrCodeValue", "idempotencyKey"]
+    },
+    "ServiceRequest": {
+      "title": "ServiceRequest",
+      "description": "Solicitação de orçamento ou agendamento junto a prestador de serviços (RF-05).",
+      "type": "object",
+      "properties": {
+        "communityId": { "type": "string", "maxLength": 64 },
+        "userId": { "type": "string", "maxLength": 128 },
+        "userName": { "type": "string", "maxLength": 120 },
+        "providerId": { "type": "string", "maxLength": 128 },
+        "providerName": { "type": "string", "maxLength": 140 },
+        "category": { "type": "string", "maxLength": 80 },
+        "description": { "type": "string", "minLength": 10, "maxLength": 1000 },
+        "preferredDate": { "type": "string", "maxLength": 40 },
+        "estimatedBudgetBrl": { "type": "number" },
+        "status": { "type": "string", "enum": ["solicitada", "orcada", "aprovada", "agendada", "concluida", "cancelada"] },
+        "rating": { "type": "number" },
+        "reviewComment": { "type": "string", "maxLength": 500 },
+        "verifiedExecution": { "type": "boolean" },
+        "createdAtIso": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["communityId", "userId", "userName", "category", "description", "status"]
+    },
+    "Provider": {
+      "title": "Provider",
+      "description": "Prestador de serviços cadastrado ou indicado pela comunidade (RF-05).",
+      "type": "object",
+      "properties": {
+        "communityId": { "type": "string", "maxLength": 64 },
+        "name": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "category": { "type": "string", "maxLength": 80 },
+        "specialty": { "type": "string", "maxLength": 160 },
+        "serviceArea": { "type": "string", "maxLength": 120 },
+        "priceHint": { "type": "string", "maxLength": 100 },
+        "authorizedPhone": { "type": "string", "maxLength": 30 },
+        "verified": { "type": "boolean" },
+        "consentConfirmed": { "type": "boolean" },
+        "recommendedByUid": { "type": "string", "maxLength": 128 },
+        "ratingAvg": { "type": "number" },
+        "completedJobs": { "type": "number" },
+        "isDemo": { "type": "boolean" },
+        "createdAtIso": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["communityId", "name", "category", "specialty", "serviceArea", "consentConfirmed", "verified"]
+    },
+    "CommunityPost": {
+      "title": "CommunityPost",
+      "description": "Publicação do mural comunitário (RF-07).",
+      "type": "object",
+      "properties": {
+        "communityId": { "type": "string", "maxLength": 64 },
+        "authorId": { "type": "string", "maxLength": 128 },
+        "authorName": { "type": "string", "maxLength": 120 },
+        "category": { "type": "string", "enum": ["avisos", "recomendacoes", "achados", "caronas", "doacoes", "empregos", "eventos", "sugestoes", "enquetes"] },
+        "title": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "body": { "type": "string", "minLength": 5, "maxLength": 2000 },
+        "pinned": { "type": "boolean" },
+        "reactionsCount": { "type": "number" },
+        "commentsCount": { "type": "number" },
+        "reportsCount": { "type": "number" },
+        "status": { "type": "string", "enum": ["ativo", "oculto", "expirado"] },
+        "createdAtIso": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["communityId", "authorId", "authorName", "category", "title", "body", "status"]
+    },
+    "Classified": {
+      "title": "Classified",
+      "description": "Anúncio de compra, venda, troca ou doação nos classificados comunitários (RF-08).",
+      "type": "object",
+      "properties": {
+        "communityId": { "type": "string", "maxLength": 64 },
+        "sellerId": { "type": "string", "maxLength": 128 },
+        "sellerName": { "type": "string", "maxLength": 120 },
+        "mode": { "type": "string", "enum": ["venda", "troca", "doacao", "procura"] },
+        "category": { "type": "string", "maxLength": 80 },
+        "title": { "type": "string", "minLength": 3, "maxLength": 140 },
+        "description": { "type": "string", "maxLength": 1000 },
+        "priceBrl": { "type": "number" },
+        "condition": { "type": "string", "maxLength": 60 },
+        "authorizedContact": { "type": "string", "maxLength": 60 },
+        "status": { "type": "string", "enum": ["ativo", "concluido", "expirado"] },
+        "expiresAtIso": { "type": "string", "maxLength": 40 },
+        "createdAtIso": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["communityId", "sellerId", "sellerName", "mode", "category", "title", "condition", "status"]
+    },
+    "Ticket": {
+      "title": "Ticket",
+      "description": "Protocolo de atendimento comunitário (RF-12).",
+      "type": "object",
+      "properties": {
+        "communityId": { "type": "string", "maxLength": 64 },
+        "protocol": { "type": "string", "maxLength": 32 },
+        "userId": { "type": "string", "maxLength": 128 },
+        "userName": { "type": "string", "maxLength": 120 },
+        "type": { "type": "string", "enum": ["solicitacao", "sugestao", "reclamacao", "denuncia", "correcao_horario", "inclusao"] },
+        "subject": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "message": { "type": "string", "minLength": 5, "maxLength": 1500 },
+        "status": { "type": "string", "enum": ["aberto", "em_analise", "resolvido", "encerrado"] },
+        "response": { "type": "string", "maxLength": 1000 },
+        "createdAtIso": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["communityId", "protocol", "userId", "userName", "type", "subject", "message", "status"]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "Notificação interna do usuário (RF-11).",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128 },
+        "category": { "type": "string", "enum": ["reserva", "transporte", "aeroporto", "servico", "comunidade", "sistema"] },
+        "title": { "type": "string", "maxLength": 140 },
+        "body": { "type": "string", "maxLength": 500 },
+        "read": { "type": "boolean" },
+        "createdAtIso": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["userId", "category", "title", "body", "read"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Registro imutável de auditoria (RN009 / RF-13).",
+      "type": "object",
+      "properties": {
+        "communityId": { "type": "string", "maxLength": 64 },
+        "actorId": { "type": "string", "maxLength": 128 },
+        "actorEmail": { "type": "string", "maxLength": 180 },
+        "action": { "type": "string", "maxLength": 100 },
+        "targetPath": { "type": "string", "maxLength": 200 },
+        "details": { "type": "string", "maxLength": 500 },
+        "createdAtIso": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["communityId", "actorId", "action", "targetPath", "createdAtIso"]
+    },
+    "PlatformSettings": {
+      "title": "PlatformSettings",
+      "description": "Configurações operacionais e feature flags do motor de agendamentos (RF-13).",
+      "type": "object",
+      "properties": {
+        "communityId": { "type": "string", "maxLength": 64 },
+        "minBookingLeadMinutes": { "type": "number" },
+        "cancelDeadlineMinutes": { "type": "number" },
+        "airportLeadMinutes": { "type": "number" },
+        "airportTravelMinutes": { "type": "number" },
+        "featureFlags": { "type": "object" },
+        "updatedAtIso": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["communityId", "minBookingLeadMinutes", "cancelDeadlineMinutes", "airportLeadMinutes", "airportTravelMinutes"]
+    },
+    "PublicCatalogItem": {
+      "title": "PublicCatalogItem",
+      "description": "Entidades públicas comunitárias (rotas, voos, estabelecimentos, eventos, serviços essenciais).",
+      "type": "object",
+      "properties": {
+        "communityId": { "type": "string", "maxLength": 64 },
+        "title": { "type": "string", "maxLength": 180 },
+        "sourceLabel": { "type": "string", "maxLength": 120 },
+        "updatedAtIso": { "type": "string", "maxLength": 40 },
+        "isDemo": { "type": "boolean" }
+      },
+      "required": ["communityId"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Perfis de usuário e papéis RBAC (leitura restrita ao titular ou admin)."
+    },
+    "/users/{userId}/dependents/{dependentId}": {
+      "schema": { "$ref": "#/entities/Dependent" },
+      "description": "Dependentes autorizados de cada titular."
+    },
+    "/trips/{tripId}": {
+      "schema": { "$ref": "#/entities/Trip" },
+      "description": "Viagens de vans, ônibus e transfer aeroporto."
+    },
+    "/flights/{flightId}": {
+      "schema": { "$ref": "#/entities/PublicCatalogItem" },
+      "description": "Voos cadastrados manualmente ou por fonte autorizada."
+    },
+    "/establishments/{establishmentId}": {
+      "schema": { "$ref": "#/entities/PublicCatalogItem" },
+      "description": "Bares, restaurantes e alimentação."
+    },
+    "/providers/{providerId}": {
+      "schema": { "$ref": "#/entities/Provider" },
+      "description": "Guia de prestadores e indicações comunitárias."
+    },
+    "/bookings/{bookingId}": {
+      "schema": { "$ref": "#/entities/Booking" },
+      "description": "Reservas do Motor Centralizado de Agendamentos."
+    },
+    "/service_requests/{requestId}": {
+      "schema": { "$ref": "#/entities/ServiceRequest" },
+      "description": "Solicitações de orçamento e serviços locais."
+    },
+    "/posts/{postId}": {
+      "schema": { "$ref": "#/entities/CommunityPost" },
+      "description": "Publicações e avisos do mural comunitário."
+    },
+    "/classifieds/{classifiedId}": {
+      "schema": { "$ref": "#/entities/Classified" },
+      "description": "Classificados de compra, venda, troca e doação."
+    },
+    "/events/{eventId}": {
+      "schema": { "$ref": "#/entities/PublicCatalogItem" },
+      "description": "Eventos e atividades culturais/esportivas."
+    },
+    "/essential_services/{serviceId}": {
+      "schema": { "$ref": "#/entities/PublicCatalogItem" },
+      "description": "Guia de serviços essenciais e contatos úteis."
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/Notification" },
+      "description": "Central de notificações por usuário."
+    },
+    "/tickets/{ticketId}": {
+      "schema": { "$ref": "#/entities/Ticket" },
+      "description": "Protocolos de atendimento comunitário."
+    },
+    "/audit_logs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Logs imutáveis de auditoria operacional."
+    },
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/PlatformSettings" },
+      "description": "Configurações globais do motor de agendamentos e feature flags."
+    }
+  }
+}

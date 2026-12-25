@@ -1,0 +1,438 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net — default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core primitive helpers
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isVerified() && (
+        request.auth.token.email == 'sevillacond@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isStringBounded(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    // Validation Blueprints
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'communityId', 'displayName', 'email', 'communityLink', 'roles', 'status', 'acceptedTerms']) &&
+        data.keys().hasOnly(['uid', 'communityId', 'displayName', 'email', 'phone', 'photoURL', 'communityLink', 'roles', 'status', 'acceptedTerms', 'twoFactorEnabled', 'createdAtIso', 'updatedAtIso', 'notificationPrefs']) &&
+        isValidId(data.uid) &&
+        isValidId(data.communityId) &&
+        isStringBounded(data.displayName, 2, 120) &&
+        isStringBounded(data.email, 3, 180) &&
+        data.communityLink in ['morador', 'trabalhador', 'visitante', 'comerciante', 'prestador'] &&
+        data.roles is list && data.roles.size() >= 1 && data.roles.size() <= 5 && data.roles[0] is string &&
+        data.status in ['ativo', 'pendente', 'bloqueado'] &&
+        data.acceptedTerms is bool &&
+        (!('phone' in data) || isStringBounded(data.phone, 0, 30)) &&
+        (!('photoURL' in data) || isStringBounded(data.photoURL, 0, 500)) &&
+        (!('twoFactorEnabled' in data) || data.twoFactorEnabled is bool) &&
+        (!('createdAtIso' in data) || isStringBounded(data.createdAtIso, 0, 40)) &&
+        (!('updatedAtIso' in data) || isStringBounded(data.updatedAtIso, 0, 40));
+    }
+
+    function isValidDependent(data) {
+      return data.keys().hasAll(['ownerId', 'name', 'relationship', 'authorizedForTransport']) &&
+        data.keys().hasOnly(['ownerId', 'name', 'relationship', 'documentLast4', 'authorizedForTransport', 'createdAtIso']) &&
+        isValidId(data.ownerId) &&
+        isStringBounded(data.name, 2, 120) &&
+        isStringBounded(data.relationship, 2, 60) &&
+        data.authorizedForTransport is bool &&
+        (!('documentLast4' in data) || isStringBounded(data.documentLast4, 0, 8)) &&
+        (!('createdAtIso' in data) || isStringBounded(data.createdAtIso, 0, 40));
+    }
+
+    function isValidTripSeatUpdate(data) {
+      return data.keys().hasAll(['communityId', 'routeName', 'type', 'origin', 'destination', 'departureIso', 'capacity', 'reservedSeats', 'status']) &&
+        data.capacity is number && data.capacity >= 1 && data.capacity <= 100 &&
+        data.reservedSeats is number && data.reservedSeats >= 0 && data.reservedSeats <= data.capacity &&
+        data.waitlistCount is number && data.waitlistCount >= 0 && data.waitlistCount <= 500;
+    }
+
+    function isValidEventSeatUpdate(data) {
+      return data.keys().hasAll(['communityId', 'title', 'capacity', 'registeredCount']) &&
+        data.capacity is number && data.capacity >= 1 && data.capacity <= 5000 &&
+        data.registeredCount is number && data.registeredCount >= 0 && data.registeredCount <= data.capacity &&
+        data.waitlistCount is number && data.waitlistCount >= 0 && data.waitlistCount <= 1000;
+    }
+
+    function isValidBooking(data) {
+      return data.keys().hasAll(['communityId', 'userId', 'userName', 'kind', 'resourceId', 'resourceTitle', 'dateTimeIso', 'quantity', 'status', 'qrCodeValue', 'idempotencyKey']) &&
+        data.keys().hasOnly(['communityId', 'userId', 'userName', 'kind', 'resourceId', 'resourceTitle', 'dateTimeIso', 'quantity', 'passengers', 'status', 'qrCodeValue', 'idempotencyKey', 'notes', 'createdAtIso', 'updatedAtIso']) &&
+        isValidId(data.communityId) &&
+        isValidId(data.userId) &&
+        isStringBounded(data.userName, 1, 120) &&
+        data.kind in ['transporte', 'aeroporto', 'restaurante', 'servico', 'evento'] &&
+        isValidId(data.resourceId) &&
+        isStringBounded(data.resourceTitle, 1, 180) &&
+        isStringBounded(data.dateTimeIso, 1, 40) &&
+        data.quantity is number && data.quantity >= 1 && data.quantity <= 20 &&
+        (!('passengers' in data) || (data.passengers is list && data.passengers.size() <= 20 && (data.passengers.size() == 0 || data.passengers[0] is string))) &&
+        data.status in ['solicitada', 'provisoria', 'confirmada', 'lista_de_espera', 'cancelada', 'expirada', 'embarcada', 'concluida', 'nao_compareceu'] &&
+        isStringBounded(data.qrCodeValue, 4, 128) &&
+        isStringBounded(data.idempotencyKey, 4, 128) &&
+        (!('notes' in data) || isStringBounded(data.notes, 0, 500)) &&
+        (!('createdAtIso' in data) || isStringBounded(data.createdAtIso, 0, 40)) &&
+        (!('updatedAtIso' in data) || isStringBounded(data.updatedAtIso, 0, 40));
+    }
+
+    function isValidProvider(data) {
+      return data.keys().hasAll(['communityId', 'name', 'category', 'specialty', 'serviceArea', 'consentConfirmed', 'verified']) &&
+        data.keys().hasOnly(['communityId', 'name', 'category', 'specialty', 'serviceArea', 'priceHint', 'authorizedPhone', 'verified', 'consentConfirmed', 'recommendedByUid', 'recommendedByName', 'ratingAvg', 'completedJobs', 'certifications', 'availability', 'isDemo', 'createdAtIso', 'imageUrl']) &&
+        isValidId(data.communityId) &&
+        isStringBounded(data.name, 2, 140) &&
+        isStringBounded(data.category, 2, 80) &&
+        isStringBounded(data.specialty, 2, 160) &&
+        isStringBounded(data.serviceArea, 2, 120) &&
+        data.consentConfirmed is bool &&
+        data.verified is bool &&
+        (!('priceHint' in data) || isStringBounded(data.priceHint, 0, 100)) &&
+        (!('authorizedPhone' in data) || isStringBounded(data.authorizedPhone, 0, 30)) &&
+        (!('recommendedByUid' in data) || isStringBounded(data.recommendedByUid, 0, 128)) &&
+        (!('recommendedByName' in data) || isStringBounded(data.recommendedByName, 0, 120)) &&
+        (!('ratingAvg' in data) || (data.ratingAvg is number && data.ratingAvg >= 0 && data.ratingAvg <= 5)) &&
+        (!('completedJobs' in data) || (data.completedJobs is number && data.completedJobs >= 0)) &&
+        (!('isDemo' in data) || data.isDemo is bool);
+    }
+
+    function isValidServiceRequest(data) {
+      return data.keys().hasAll(['communityId', 'userId', 'userName', 'category', 'description', 'status']) &&
+        data.keys().hasOnly(['communityId', 'userId', 'userName', 'providerId', 'providerName', 'category', 'description', 'preferredDate', 'estimatedBudgetBrl', 'status', 'rating', 'reviewComment', 'verifiedExecution', 'createdAtIso', 'updatedAtIso']) &&
+        isValidId(data.communityId) &&
+        isValidId(data.userId) &&
+        isStringBounded(data.userName, 1, 120) &&
+        isStringBounded(data.category, 2, 80) &&
+        isStringBounded(data.description, 5, 1000) &&
+        data.status in ['solicitada', 'orcada', 'aprovada', 'agendada', 'concluida', 'cancelada'] &&
+        (!('providerId' in data) || isStringBounded(data.providerId, 0, 128)) &&
+        (!('providerName' in data) || isStringBounded(data.providerName, 0, 140)) &&
+        (!('preferredDate' in data) || isStringBounded(data.preferredDate, 0, 40)) &&
+        (!('estimatedBudgetBrl' in data) || (data.estimatedBudgetBrl is number && data.estimatedBudgetBrl >= 0 && data.estimatedBudgetBrl <= 1000000)) &&
+        (!('rating' in data) || (data.rating is number && data.rating >= 1 && data.rating <= 5)) &&
+        (!('reviewComment' in data) || isStringBounded(data.reviewComment, 0, 500)) &&
+        (!('verifiedExecution' in data) || data.verifiedExecution is bool);
+    }
+
+    function isValidPost(data) {
+      return data.keys().hasAll(['communityId', 'authorId', 'authorName', 'category', 'title', 'body', 'status']) &&
+        data.keys().hasOnly(['communityId', 'authorId', 'authorName', 'category', 'title', 'body', 'pinned', 'reactionsCount', 'commentsCount', 'reportsCount', 'status', 'createdAtIso', 'pollOptions', 'pollVotes', 'isDemo', 'sourceLabel']) &&
+        isValidId(data.communityId) &&
+        isValidId(data.authorId) &&
+        isStringBounded(data.authorName, 1, 120) &&
+        data.category in ['avisos', 'recomendacoes', 'achados', 'caronas', 'doacoes', 'empregos', 'eventos', 'sugestoes', 'enquetes'] &&
+        isStringBounded(data.title, 3, 160) &&
+        isStringBounded(data.body, 5, 2000) &&
+        data.status in ['ativo', 'oculto', 'expirado'] &&
+        (!('pinned' in data) || data.pinned is bool) &&
+        (!('reactionsCount' in data) || (data.reactionsCount is number && data.reactionsCount >= 0)) &&
+        (!('commentsCount' in data) || (data.commentsCount is number && data.commentsCount >= 0)) &&
+        (!('reportsCount' in data) || (data.reportsCount is number && data.reportsCount >= 0));
+    }
+
+    function isValidClassified(data) {
+      return data.keys().hasAll(['communityId', 'sellerId', 'sellerName', 'mode', 'category', 'title', 'condition', 'status']) &&
+        data.keys().hasOnly(['communityId', 'sellerId', 'sellerName', 'mode', 'category', 'title', 'description', 'priceBrl', 'condition', 'authorizedContact', 'status', 'expiresAtIso', 'createdAtIso', 'isDemo']) &&
+        isValidId(data.communityId) &&
+        isValidId(data.sellerId) &&
+        isStringBounded(data.sellerName, 1, 120) &&
+        data.mode in ['venda', 'troca', 'doacao', 'procura'] &&
+        isStringBounded(data.category, 2, 80) &&
+        isStringBounded(data.title, 3, 140) &&
+        isStringBounded(data.condition, 2, 60) &&
+        data.status in ['ativo', 'concluido', 'expirado'] &&
+        (!('description' in data) || isStringBounded(data.description, 0, 1000)) &&
+        (!('priceBrl' in data) || (data.priceBrl is number && data.priceBrl >= 0 && data.priceBrl <= 10000000)) &&
+        (!('authorizedContact' in data) || isStringBounded(data.authorizedContact, 0, 60));
+    }
+
+    function isValidTicket(data) {
+      return data.keys().hasAll(['communityId', 'protocol', 'userId', 'userName', 'type', 'subject', 'message', 'status']) &&
+        data.keys().hasOnly(['communityId', 'protocol', 'userId', 'userName', 'type', 'subject', 'message', 'status', 'response', 'createdAtIso', 'updatedAtIso']) &&
+        isValidId(data.communityId) &&
+        isStringBounded(data.protocol, 3, 32) &&
+        isValidId(data.userId) &&
+        isStringBounded(data.userName, 1, 120) &&
+        data.type in ['solicitacao', 'sugestao', 'reclamacao', 'denuncia', 'correcao_horario', 'inclusao'] &&
+        isStringBounded(data.subject, 3, 160) &&
+        isStringBounded(data.message, 5, 1500) &&
+        data.status in ['aberto', 'em_analise', 'resolvido', 'encerrado'] &&
+        (!('response' in data) || isStringBounded(data.response, 0, 1000));
+    }
+
+    function isValidNotification(data) {
+      return data.keys().hasAll(['userId', 'category', 'title', 'body', 'read']) &&
+        data.keys().hasOnly(['userId', 'category', 'title', 'body', 'read', 'createdAtIso']) &&
+        isValidId(data.userId) &&
+        data.category in ['reserva', 'transporte', 'aeroporto', 'servico', 'comunidade', 'sistema'] &&
+        isStringBounded(data.title, 1, 140) &&
+        isStringBounded(data.body, 1, 500) &&
+        data.read is bool;
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll(['communityId', 'actorId', 'action', 'targetPath', 'createdAtIso']) &&
+        data.keys().hasOnly(['communityId', 'actorId', 'actorEmail', 'action', 'targetPath', 'details', 'createdAtIso']) &&
+        isValidId(data.communityId) &&
+        isValidId(data.actorId) &&
+        isStringBounded(data.action, 2, 100) &&
+        isStringBounded(data.targetPath, 1, 200) &&
+        isStringBounded(data.createdAtIso, 1, 40) &&
+        (!('actorEmail' in data) || isStringBounded(data.actorEmail, 0, 180)) &&
+        (!('details' in data) || isStringBounded(data.details, 0, 500));
+    }
+
+    // Users & RBAC
+    match /admins/{uid} {
+      allow get: if isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow list: if isAdmin();
+      allow write: if isAdmin();
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(userId) && isVerified() && isOwner(userId) &&
+        isValidUserProfile(incoming()) &&
+        incoming().uid == request.auth.uid &&
+        incoming().roles.hasOnly(['morador', 'trabalhador', 'visitante']) &&
+        incoming().status in ['ativo', 'pendente'];
+      allow update: if isValidId(userId) && isVerified() && isValidUserProfile(incoming()) && (
+        isAdmin() || (
+          isOwner(userId) &&
+          incoming().uid == existing().uid &&
+          incoming().roles == existing().roles &&
+          incoming().status == existing().status &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'phone', 'photoURL', 'communityLink', 'acceptedTerms', 'twoFactorEnabled', 'updatedAtIso', 'notificationPrefs'])
+        )
+      );
+      allow delete: if isValidId(userId) && isAdmin();
+
+      match /dependents/{dependentId} {
+        allow get: if isValidId(userId) && isValidId(dependentId) && (isOwner(userId) || isAdmin());
+        allow list: if isValidId(userId) && (isOwner(userId) || isAdmin());
+        allow create: if isValidId(userId) && isValidId(dependentId) && isVerified() && isOwner(userId) &&
+          isValidDependent(incoming()) && incoming().ownerId == request.auth.uid;
+        allow update: if isValidId(userId) && isValidId(dependentId) && isVerified() && isOwner(userId) &&
+          isValidDependent(incoming()) && incoming().ownerId == existing().ownerId &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'relationship', 'documentLast4', 'authorizedForTransport']);
+        allow delete: if isValidId(userId) && isValidId(dependentId) && isVerified() && (isOwner(userId) || isAdmin());
+      }
+    }
+
+    // Public catalog collections
+    match /trips/{tripId} {
+      allow get: if isValidId(tripId);
+      allow list: if true;
+      allow create: if isValidId(tripId) && isAdmin();
+      allow update: if isValidId(tripId) && isVerified() && (
+        isAdmin() || (
+          isValidTripSeatUpdate(incoming()) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['reservedSeats', 'waitlistCount', 'updatedAtIso'])
+        )
+      );
+      allow delete: if isValidId(tripId) && isAdmin();
+    }
+
+    match /flights/{flightId} {
+      allow get: if isValidId(flightId);
+      allow list: if true;
+      allow write: if isValidId(flightId) && isAdmin();
+    }
+
+    match /establishments/{establishmentId} {
+      allow get: if isValidId(establishmentId);
+      allow list: if true;
+      allow write: if isValidId(establishmentId) && isAdmin();
+    }
+
+    match /events/{eventId} {
+      allow get: if isValidId(eventId);
+      allow list: if true;
+      allow create: if isValidId(eventId) && isAdmin();
+      allow update: if isValidId(eventId) && isVerified() && (
+        isAdmin() || (
+          isValidEventSeatUpdate(incoming()) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['registeredCount', 'waitlistCount', 'updatedAtIso'])
+        )
+      );
+      allow delete: if isValidId(eventId) && isAdmin();
+    }
+
+    match /essential_services/{serviceId} {
+      allow get: if isValidId(serviceId);
+      allow list: if true;
+      allow write: if isValidId(serviceId) && isAdmin();
+    }
+
+    match /providers/{providerId} {
+      allow get: if isValidId(providerId);
+      allow list: if true;
+      allow create: if isValidId(providerId) && isVerified() && isValidProvider(incoming()) && (
+        isAdmin() || (
+          incoming().consentConfirmed == true &&
+          incoming().verified == false &&
+          incoming().recommendedByUid == request.auth.uid
+        )
+      );
+      allow update: if isValidId(providerId) && isVerified() && isValidProvider(incoming()) && isAdmin();
+      allow delete: if isValidId(providerId) && isAdmin();
+    }
+
+    // Bookings — strict owner/admin isolation + immutable keys + terminal lock
+    match /bookings/{bookingId} {
+      allow get: if isValidId(bookingId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isValidId(bookingId) && isVerified() && isValidBooking(incoming()) &&
+        incoming().userId == request.auth.uid &&
+        incoming().status in ['solicitada', 'confirmada', 'lista_de_espera'];
+      allow update: if isValidId(bookingId) && isVerified() && isValidBooking(incoming()) && (
+        isAdmin() || (
+          existing().userId == request.auth.uid &&
+          incoming().userId == existing().userId &&
+          incoming().communityId == existing().communityId &&
+          incoming().idempotencyKey == existing().idempotencyKey &&
+          !(existing().status in ['cancelada', 'concluida', 'expirada']) &&
+          incoming().status in ['cancelada'] &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAtIso', 'notes'])
+        )
+      );
+      allow delete: if isValidId(bookingId) && isAdmin();
+    }
+
+    // Service Requests (RF-05)
+    match /service_requests/{requestId} {
+      allow get: if isValidId(requestId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isValidId(requestId) && isVerified() && isValidServiceRequest(incoming()) &&
+        incoming().userId == request.auth.uid &&
+        incoming().status == 'solicitada';
+      allow update: if isValidId(requestId) && isVerified() && isValidServiceRequest(incoming()) && (
+        isAdmin() || (
+          existing().userId == request.auth.uid &&
+          incoming().userId == existing().userId &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'rating', 'reviewComment', 'updatedAtIso'])
+        )
+      );
+      allow delete: if isValidId(requestId) && isAdmin();
+    }
+
+    // Community Mural Posts (RF-07)
+    match /posts/{postId} {
+      allow get: if isValidId(postId);
+      allow list: if true;
+      allow create: if isValidId(postId) && isVerified() && isValidPost(incoming()) &&
+        incoming().authorId == request.auth.uid &&
+        incoming().pinned == false &&
+        incoming().status == 'ativo';
+      allow update: if isValidId(postId) && isVerified() && isValidPost(incoming()) && (
+        isAdmin() || (
+          existing().authorId == request.auth.uid &&
+          incoming().authorId == existing().authorId &&
+          incoming().pinned == existing().pinned &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['title', 'body', 'status'])
+        ) || (
+          incoming().authorId == existing().authorId &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['reactionsCount', 'commentsCount', 'reportsCount', 'pollVotes'])
+        )
+      );
+      allow delete: if isValidId(postId) && isVerified() && (existing().authorId == request.auth.uid || isAdmin());
+    }
+
+    // Classifieds (RF-08)
+    match /classifieds/{classifiedId} {
+      allow get: if isValidId(classifiedId);
+      allow list: if true;
+      allow create: if isValidId(classifiedId) && isVerified() && isValidClassified(incoming()) &&
+        incoming().sellerId == request.auth.uid &&
+        incoming().status == 'ativo';
+      allow update: if isValidId(classifiedId) && isVerified() && isValidClassified(incoming()) && (
+        isAdmin() || (
+          existing().sellerId == request.auth.uid &&
+          incoming().sellerId == existing().sellerId &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'priceBrl', 'condition', 'status', 'authorizedContact'])
+        )
+      );
+      allow delete: if isValidId(classifiedId) && isVerified() && (existing().sellerId == request.auth.uid || isAdmin());
+    }
+
+    // Notifications (RF-11)
+    match /notifications/{notificationId} {
+      allow get: if isValidId(notificationId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isValidId(notificationId) && isVerified() && isValidNotification(incoming()) &&
+        (incoming().userId == request.auth.uid || isAdmin());
+      allow update: if isValidId(notificationId) && isVerified() && isValidNotification(incoming()) && (
+        isAdmin() || (
+          existing().userId == request.auth.uid &&
+          incoming().userId == existing().userId &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['read'])
+        )
+      );
+      allow delete: if isValidId(notificationId) && isVerified() && (existing().userId == request.auth.uid || isAdmin());
+    }
+
+    // Support Tickets (RF-12)
+    match /tickets/{ticketId} {
+      allow get: if isValidId(ticketId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isValidId(ticketId) && isVerified() && isValidTicket(incoming()) &&
+        incoming().userId == request.auth.uid &&
+        incoming().status == 'aberto';
+      allow update: if isValidId(ticketId) && isVerified() && isValidTicket(incoming()) && isAdmin();
+      allow delete: if isValidId(ticketId) && isAdmin();
+    }
+
+    // Immutable Audit Logs (RN009)
+    match /audit_logs/{logId} {
+      allow get: if isValidId(logId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(logId) && isVerified() && isValidAuditLog(incoming()) &&
+        incoming().actorId == request.auth.uid;
+      allow update: if false;
+      allow delete: if false;
+    }
+
+    // Platform Settings & Feature Flags (RF-13)
+    match /settings/{settingId} {
+      allow get: if isValidId(settingId);
+      allow list: if true;
+      allow write: if isValidId(settingId) && isAdmin();
+    }
+
+    // Connection test doc
+    match /test/{docId} {
+      allow get: if docId == 'connection';
+    }
+  }
+}
